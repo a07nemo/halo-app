@@ -1076,7 +1076,7 @@ Three short, scroll-stopping hooks plus a body that fits my voice. No emoji unle
         <div className="hm-section">
           <label>Halo's take</label>
           <p style={{fontSize:14,color:"var(--ink-2)",lineHeight:1.55}}>
-            Hit "Make a draft" and I'll write three hooks + a body in your voice. (Needs ANTHROPIC_API_KEY set on the server.)
+            Hit "Make a draft" and I'll write three hooks + a body in your voice. (Needs OPENAI_API_KEY set on the server.)
           </p>
         </div>
       )}

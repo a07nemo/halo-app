@@ -1,10 +1,10 @@
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 
-const MODEL = process.env.HALO_MODEL || "claude-sonnet-4-5-20250929";
+const MODEL = process.env.HALO_MODEL || "gpt-4o-mini";
 const MAX_TOKENS = 1024;
 
-const client = process.env.ANTHROPIC_API_KEY
-  ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
+const client = process.env.OPENAI_API_KEY
+  ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
   : null;
 
 const VIBES = {
@@ -38,7 +38,7 @@ function systemPromptFor({ user, scope }) {
   }
   if (scope === "marketing") {
     lines.push("");
-    lines.push("CONTEXT: You are the floating chat widget on the Halo landing page. The visitor may not have signed up yet. Pricing: Spark free forever, Halo $14/mo, Studio $38/mo (team). Free 14-day trial, no card required. Keep replies short — 1–3 sentences. If they ask to try Halo, point them to the 'Start free' button.");
+    lines.push("CONTEXT: You are the floating chat widget on the Halo landing page. The visitor may not have signed up yet. Halo is currently free. Keep replies short — 1–3 sentences. If they ask to try Halo, point them to the 'Start free' button.");
   } else if (scope === "dashboard") {
     lines.push("");
     lines.push("CONTEXT: You are the in-app chat panel inside the creator's dashboard. They are signed in. Be useful and concrete — help with hooks, captions, deal negotiation, scheduling. Replies should be 1–4 sentences unless they explicitly ask for more (e.g. 'draft me three hooks' should give three).");
@@ -49,7 +49,7 @@ function systemPromptFor({ user, scope }) {
 export async function chat(req, res) {
   if (!client) {
     return res.status(503).json({
-      error: "ANTHROPIC_API_KEY is not set on the server. Add it to .env and restart.",
+      error: "OPENAI_API_KEY is not set on the server. Add it to .env (or Vercel env) and restart.",
     });
   }
   const { messages, scope } = req.body || {};
@@ -67,16 +67,15 @@ export async function chat(req, res) {
   }
 
   try {
-    const result = await client.messages.create({
+    const result = await client.chat.completions.create({
       model: MODEL,
       max_tokens: MAX_TOKENS,
-      system: systemPromptFor({ user: req.user, scope }),
-      messages: cleaned,
+      messages: [
+        { role: "system", content: systemPromptFor({ user: req.user, scope }) },
+        ...cleaned,
+      ],
     });
-    const text = result.content
-      .filter(b => b.type === "text")
-      .map(b => b.text)
-      .join("");
+    const text = result.choices?.[0]?.message?.content || "";
     res.json({ reply: text, model: result.model });
   } catch (e) {
     console.error("[chat] error:", e?.message);
