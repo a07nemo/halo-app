@@ -16,6 +16,7 @@ import { createUser, findUserByConnection, findUserByEmail, updateUser } from ".
 
 const STATE_COOKIE = "halo_oauth_state";
 const STATE_MAX_AGE = 10 * 60 * 1000; // 10 min
+const IS_PROD = !!process.env.VERCEL || process.env.NODE_ENV === "production";
 
 function baseUrl(req) {
   return process.env.OAUTH_BASE_URL || `${req.protocol}://${req.get("host")}`;
@@ -129,7 +130,7 @@ export async function startOAuth(req, res) {
     userId: req.user?.id || null,
     intent: req.user?.id ? "link" : "signin",
   });
-  res.cookie(STATE_COOKIE, stateToken, { httpOnly: true, sameSite: "lax", maxAge: STATE_MAX_AGE, path: "/" });
+  res.cookie(STATE_COOKIE, stateToken, { httpOnly: true, sameSite: "lax", maxAge: STATE_MAX_AGE, path: "/", secure: IS_PROD });
 
   const params = new URLSearchParams({
     response_type: "code",
@@ -207,6 +208,7 @@ function issueSessionCookie(res, userId) {
     sameSite: "lax",
     path: "/",
     maxAge: 30 * 24 * 60 * 60 * 1000,
+    secure: IS_PROD,
   });
 }
 

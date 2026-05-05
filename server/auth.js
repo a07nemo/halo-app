@@ -5,11 +5,13 @@ import { createUser, findUserByEmail, findUserById, updateUser } from "./store.j
 
 const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex");
 const COOKIE_NAME = "halo_session";
+const IS_PROD = !!process.env.VERCEL || process.env.NODE_ENV === "production";
 const COOKIE_OPTS = {
   httpOnly: true,
   sameSite: "lax",
   path: "/",
   maxAge: 30 * 24 * 60 * 60 * 1000,
+  secure: IS_PROD,
 };
 
 function publicUser(u) {
