@@ -1,11 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/api/:path*", "destination": "/api" },
     { "source": "/", "destination": "/Halo.html" },
     { "source": "/app", "destination": "/Halo%20App.html" }
   ],
   "functions": {
-    "api/[[...path]].js": {
+    "api/index.js": {
       "maxDuration": 30,
       "memory": 1024
     }
