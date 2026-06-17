@@ -39,9 +39,12 @@ async function migrate() {
         platforms JSONB DEFAULT '[]'::jsonb,
         goal TEXT,
         voice_sample TEXT DEFAULT '',
+        currency TEXT DEFAULT 'USD',
         connections JSONB DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
+      -- Backfill for databases created before the currency column existed.
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS currency TEXT DEFAULT 'USD';
       CREATE INDEX IF NOT EXISTS users_email_lower_idx ON users (LOWER(email));
       CREATE TABLE IF NOT EXISTS states (
         user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -76,6 +79,7 @@ function rowToUser(r) {
     platforms: r.platforms || [],
     goal: r.goal,
     voiceSample: r.voice_sample || "",
+    currency: r.currency || "USD",
     connections: r.connections || {},
     created_at: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
   };
@@ -93,6 +97,7 @@ const COLUMN_MAP = {
   platforms: "platforms",
   goal: "goal",
   voiceSample: "voice_sample",
+  currency: "currency",
   connections: "connections",
 };
 
@@ -124,8 +129,8 @@ export async function findUserByConnection(provider, sub) {
 export async function createUser(user) {
   try {
     const r = await q(
-      `INSERT INTO users (id, email, password_hash, name, handle, creator_type, niche, vibe, theme, platforms, goal, voice_sample, connections, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+      `INSERT INTO users (id, email, password_hash, name, handle, creator_type, niche, vibe, theme, platforms, goal, voice_sample, currency, connections, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
        RETURNING *`,
       [
         user.id, user.email, user.password_hash, user.name,
@@ -134,6 +139,7 @@ export async function createUser(user) {
         JSON.stringify(user.platforms || []),
         user.goal || null,
         user.voiceSample || "",
+        user.currency || "USD",
         JSON.stringify(user.connections || {}),
         user.created_at || new Date().toISOString(),
       ],

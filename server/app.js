@@ -10,6 +10,11 @@ import { authMiddleware, requireAuth, signup, signin, signout, me, patchProfile 
 import { getState, setState } from "./store.js";
 import { chat } from "./chat.js";
 import { startOAuth, callbackOAuth, disconnectProvider, listConnectionStatus } from "./oauth.js";
+import { getStats } from "./stats.js";
+import { rateLimit, clientIp } from "./ratelimit.js";
+
+// Authenticated callers are limited per-user; anonymous callers per-IP.
+const userOrIp = (req) => (req.user ? `user:${req.user.id}` : clientIp(req));
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
@@ -21,8 +26,16 @@ app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.use(authMiddleware);
 
-app.post("/api/auth/signup", signup);
-app.post("/api/auth/signin", signin);
+// Throttle credential endpoints to blunt brute-force / signup-spam.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  key: clientIp,
+  message: "too many attempts — wait a few minutes and try again.",
+});
+
+app.post("/api/auth/signup", authLimiter, signup);
+app.post("/api/auth/signin", authLimiter, signin);
 app.post("/api/auth/signout", signout);
 app.get("/api/auth/me", me);
 app.patch("/api/auth/me", requireAuth, patchProfile);
@@ -38,7 +51,25 @@ app.put("/api/state", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.post("/api/chat", chat);
+// Chat hits a paid LLM API, so cap it: per-user when signed in, per-IP for the
+// public landing-page widget.
+const chatLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 15,
+  key: userOrIp,
+  message: "you're sending messages too fast — give me a sec.",
+});
+
+app.post("/api/chat", chatLimiter, chat);
+
+app.get("/api/stats", requireAuth, async (req, res) => {
+  try {
+    res.json({ stats: await getStats(req.user) });
+  } catch (e) {
+    console.error("[stats]", e);
+    res.status(502).json({ error: "couldn't fetch platform stats" });
+  }
+});
 
 app.get("/api/oauth/status", (req, res) => res.json({ connections: listConnectionStatus(req.user) }));
 app.get("/api/oauth/:provider/start", startOAuth);

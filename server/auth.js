@@ -2,8 +2,8 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import { createUser, findUserByEmail, findUserById, updateUser } from "./store.js";
+import { JWT_SECRET } from "./secret.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex");
 const COOKIE_NAME = "halo_session";
 const IS_PROD = !!process.env.VERCEL || process.env.NODE_ENV === "production";
 const COOKIE_OPTS = {
@@ -60,7 +60,7 @@ export function requireAuth(req, res, next) {
 }
 
 export async function signup(req, res) {
-  const { email, password, name, handle, creatorType, niche, vibe, theme, platforms, goal, voiceSample } = req.body || {};
+  const { email, password, name, handle, creatorType, niche, vibe, theme, platforms, goal, voiceSample, currency } = req.body || {};
   if (!email || !password || !name) {
     return res.status(400).json({ error: "name, email, and password are required" });
   }
@@ -84,6 +84,7 @@ export async function signup(req, res) {
     platforms: Array.isArray(platforms) ? platforms : [],
     goal: goal || null,
     voiceSample: (voiceSample || "").slice(0, 8000),
+    currency: (typeof currency === "string" && currency.length === 3) ? currency.toUpperCase() : "USD",
     created_at: new Date().toISOString(),
   };
   try {
@@ -118,7 +119,7 @@ export async function signout(_req, res) {
 }
 
 export async function patchProfile(req, res) {
-  const allowed = ["name", "handle", "vibe", "theme", "creatorType", "niche", "platforms", "goal", "voiceSample"];
+  const allowed = ["name", "handle", "vibe", "theme", "creatorType", "niche", "platforms", "goal", "voiceSample", "currency"];
   const patch = {};
   for (const k of allowed) if (k in (req.body || {})) {
     let v = req.body[k];

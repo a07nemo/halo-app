@@ -13,6 +13,8 @@
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import { createUser, findUserByConnection, findUserByEmail, updateUser } from "./store.js";
+import { JWT_SECRET } from "./secret.js";
+import { encryptConnection } from "./crypto.js";
 
 const STATE_COOKIE = "halo_oauth_state";
 const STATE_MAX_AGE = 10 * 60 * 1000; // 10 min
@@ -32,8 +34,10 @@ const PROVIDERS = {
     authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
     userInfoUrl: "https://openidconnect.googleapis.com/v1/userinfo",
-    scopes: ["openid", "email", "profile"],
-    extraAuthParams: { access_type: "offline", prompt: "consent" },
+    // youtube.readonly unlocks real channel stats (subscribers/views/videos).
+    // include_granted_scopes lets us ask incrementally without losing prior grants.
+    scopes: ["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"],
+    extraAuthParams: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" },
     canSignIn: true,
     parseUser: (info) => ({
       sub: info.sub,
@@ -89,10 +93,10 @@ function clientCredsFor(provider) {
 }
 
 function signState(payload) {
-  return jwt.sign(payload, process.env.JWT_SECRET || "halo-dev-secret", { expiresIn: "10m" });
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: "10m" });
 }
 function verifyState(token) {
-  try { return jwt.verify(token, process.env.JWT_SECRET || "halo-dev-secret"); } catch { return null; }
+  try { return jwt.verify(token, JWT_SECRET); } catch { return null; }
 }
 
 export function listConnectionStatus(user) {
@@ -202,7 +206,7 @@ async function fetchUserInfo(provider, accessToken) {
 }
 
 function issueSessionCookie(res, userId) {
-  const token = jwt.sign({ sub: userId }, process.env.JWT_SECRET || "halo-dev-secret", { expiresIn: "30d" });
+  const token = jwt.sign({ sub: userId }, JWT_SECRET, { expiresIn: "30d" });
   res.cookie("halo_session", token, {
     httpOnly: true,
     sameSite: "lax",
@@ -257,7 +261,8 @@ export async function callbackOAuth(req, res) {
     return res.status(502).send(`${cfg.label} returned a profile without an ID — can't link.`);
   }
 
-  const connection = {
+  // Tokens are encrypted at rest; everything else stays queryable plaintext.
+  const connection = encryptConnection({
     sub: userInfo.sub,
     name: userInfo.name || null,
     email: userInfo.email || null,
@@ -265,8 +270,9 @@ export async function callbackOAuth(req, res) {
     accessToken,
     refreshToken: token.refresh_token || null,
     expiresAt: token.expires_in ? Date.now() + Number(token.expires_in) * 1000 : null,
+    scope: token.scope || null,
     connectedAt: new Date().toISOString(),
-  };
+  });
 
   // Linking flow: user already signed in.
   if (state.userId) {
