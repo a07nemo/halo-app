@@ -17,5 +17,9 @@
     "jsonwebtoken": "^9.0.2",
     "openai": "^4.77.0",
     "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.7",
+    "@babel/preset-react": "^7.29.7"
   }
 }
