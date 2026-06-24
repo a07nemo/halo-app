@@ -1164,7 +1164,7 @@ function HaloChatPanel({ ctx }) {
       </div>
       <div className="aside-input">
         <input value={input} onChange={e=>setInput(e.target.value)} placeholder="ask Halo…" onKeyDown={e=>{if(e.key==="Enter")send();}} disabled={loading}/>
-        <button onClick={send} disabled={loading}><IconArrow size={14}/></button>
+        <button onClick={send} disabled={loading} aria-label="Send message"><IconArrow size={14}/></button>
       </div>
     </aside>
   );
@@ -1172,10 +1172,22 @@ function HaloChatPanel({ ctx }) {
 
 // --------- MODAL system ---------
 function Modal({ modal, ctx, onClose }) {
+  const panelRef = uR(null);
+  // Close on Escape; move focus into the dialog on open (restore on close).
+  uE(() => {
+    const prev = document.activeElement;
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    panelRef.current?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (prev && prev.focus) prev.focus();
+    };
+  }, []);
   return (
     <div className="halo-modal-bg" onClick={onClose}>
-      <div className="halo-modal" onClick={e=>e.stopPropagation()}>
-        <button className="hm-close" onClick={onClose}>×</button>
+      <div className="halo-modal" role="dialog" aria-modal="true" tabIndex={-1} ref={panelRef} onClick={e=>e.stopPropagation()}>
+        <button className="hm-close" onClick={onClose} aria-label="Close dialog">×</button>
         {modal.type === "draft" && <DraftModal d={modal.payload} ctx={ctx} onClose={onClose}/>}
         {modal.type === "deal" && <DealModal d={modal.payload} ctx={ctx} onClose={onClose}/>}
         {modal.type === "ideaExpand" && <IdeaModal i={modal.payload} ctx={ctx} onClose={onClose}/>}
