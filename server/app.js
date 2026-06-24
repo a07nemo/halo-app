@@ -11,6 +11,7 @@ import { getState, setState } from "./store.js";
 import { chat } from "./chat.js";
 import { startOAuth, callbackOAuth, disconnectProvider, listConnectionStatus } from "./oauth.js";
 import { getStats } from "./stats.js";
+import { getRates } from "./fx.js";
 import { rateLimit, clientIp } from "./ratelimit.js";
 
 // Authenticated callers are limited per-user; anonymous callers per-IP.
@@ -69,6 +70,13 @@ app.get("/api/stats", requireAuth, async (req, res) => {
     console.error("[stats]", e);
     res.status(502).json({ error: "couldn't fetch platform stats" });
   }
+});
+
+app.get("/api/fx", async (_req, res) => {
+  const { rates, fetchedAt, source } = await getRates();
+  // Cache at the edge/browser for an hour; the server cache backs it for a day.
+  res.set("Cache-Control", "public, max-age=3600");
+  res.json({ base: "USD", rates, fetchedAt, source });
 });
 
 app.get("/api/oauth/status", (req, res) => res.json({ connections: listConnectionStatus(req.user) }));
