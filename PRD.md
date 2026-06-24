@@ -79,6 +79,10 @@ This PRD catalogs the changes and improvements that would move Halo from prototy
 
 ## 4. Proposed work (prioritized)
 
+> **Status (branch `p0-security-fixes`):** P0–P3 implemented. Items 1–14 done and
+> committed; item 15 investigated and intentionally not actioned (see below).
+> Remaining judgment calls are captured in §6.
+
 ### P0 — Correctness & security (this sprint)
 1. **Fix currency persistence (B1)** — add `currency` to the Postgres schema, `COLUMN_MAP`, and `INSERT`; backfill existing rows to `USD`.
 2. **Require `JWT_SECRET`; remove the `"halo-dev-secret"` fallback (B2)** — fail fast at boot if unset in prod; share one secret source between `auth.js` and `oauth.js`.
@@ -100,7 +104,7 @@ This PRD catalogs the changes and improvements that would move Halo from prototy
 12. **Surface sync/stats errors** in the UI (toast on failed save; "couldn't refresh stats" state).
 13. **Email verification + password reset.**
 14. **Accessibility pass** — aria labels, modal focus traps, keyboard nav.
-15. **CSS consolidation** and dedup of the two landing HTML files.
+15. ~~**CSS consolidation** and dedup of the two landing HTML files.~~ **Investigated — not actionable.** `Halo.html` (landing) and `Halo App.html` (app) are distinct entry points, not duplicates. `styles.css` (landing/base, loaded by both) and `app-flows.css` (app-only, loaded second by the app) share only 2 of 154 selectors (`.cal-day`, `.todo-row`), and those are intentionally re-styled per context via load order. Merging would force the landing page to download ~1300 lines of unused app CSS — a regression, not a cleanup. No change made.
 
 ---
 
