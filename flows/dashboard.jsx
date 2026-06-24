@@ -132,19 +132,57 @@ function seedStore(user) {
     notifs: 3,
   };
 }
-// Debounced server sync — avoid hammering the API on every keystroke.
+// Fire a transient toast (see Toaster). kind: "info" | "ok" | "error".
+function toast(message, kind = "info") {
+  window.dispatchEvent(new CustomEvent("halo:toast", { detail: { message, kind } }));
+}
+
+// Debounced server sync — avoid hammering the API on every keystroke. Surfaces
+// failures (and recovery) instead of swallowing them, so users know if a change
+// didn't save.
 function useServerSync(store, ready) {
   const timer = uR(null);
-  const inflight = uR(null);
+  const failing = uR(false);
   uE(() => {
     if (!ready) return;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      const snapshot = store;
-      inflight.current = pushServerState(snapshot).catch(() => {});
+    timer.current = setTimeout(async () => {
+      let ok = false;
+      try { ok = await pushServerState(store); } catch { ok = false; }
+      if (!ok && !failing.current) {
+        failing.current = true;
+        toast("Couldn't save your changes — we'll keep retrying.", "error");
+      } else if (ok && failing.current) {
+        failing.current = false;
+        toast("Back online — your changes are saved.", "ok");
+      }
     }, 400);
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [store, ready]);
+}
+
+// Minimal toast host: listens for "halo:toast" and auto-dismisses.
+function Toaster() {
+  const [items, setItems] = uS([]);
+  uE(() => {
+    let n = 0;
+    const onToast = (e) => {
+      const t = { id: ++n, message: e.detail?.message || "", kind: e.detail?.kind || "info" };
+      setItems(list => [...list, t]);
+      setTimeout(() => setItems(list => list.filter(x => x.id !== t.id)), 4200);
+    };
+    window.addEventListener("halo:toast", onToast);
+    return () => window.removeEventListener("halo:toast", onToast);
+  }, []);
+  if (!items.length) return null;
+  const bg = { error: "#c0392b", ok: "#1e8e54", info: "#333" };
+  return (
+    <div role="status" aria-live="polite" style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", display: "flex", flexDirection: "column", gap: 8, zIndex: 9999, pointerEvents: "none" }}>
+      {items.map(t => (
+        <div key={t.id} style={{ padding: "10px 16px", borderRadius: 10, fontSize: 14, color: "#fff", boxShadow: "0 6px 20px rgba(0,0,0,.18)", background: bg[t.kind] || bg.info }}>{t.message}</div>
+      ))}
+    </div>
+  );
 }
 
 // --------- DASHBOARD ROOT ---------
@@ -161,7 +199,12 @@ function Dashboard({ data, onSignout }) {
     let cancelled = false;
     (async () => {
       const s = await fetchPlatformStats();
-      if (!cancelled) { setStats(s); setStatsLoaded(true); }
+      if (!cancelled) {
+        setStats(s); setStatsLoaded(true);
+        // A signed-in dashboard request returns an object even with no
+        // connections; null means the request actually failed.
+        if (s === null) toast("Couldn't load your platform stats — pull to retry.", "error");
+      }
     })();
     return () => { cancelled = true; };
   }, []);
@@ -228,6 +271,7 @@ function Dashboard({ data, onSignout }) {
         {tab === "set" && <TabSettings ctx={ctx} onSignout={onSignout}/>}
       </main>
       <HaloChatPanel ctx={ctx}/>
+      <Toaster/>
       {modal && <Modal modal={modal} ctx={ctx} onClose={()=>setModal(null)}/>}
     </div>
   );
