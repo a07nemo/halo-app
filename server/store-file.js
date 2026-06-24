@@ -6,11 +6,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, "..", "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const STATE_DIR = path.join(DATA_DIR, "state");
+const SNAPSHOT_DIR = path.join(DATA_DIR, "snapshots");
 
 let dirEnsured = false;
 async function ensureDirs() {
   if (dirEnsured) return;
   await fs.mkdir(STATE_DIR, { recursive: true });
+  await fs.mkdir(SNAPSHOT_DIR, { recursive: true });
   dirEnsured = true;
 }
 
@@ -91,4 +93,22 @@ export async function setState(userId, state) {
   return withLock(`state:${userId}`, async () => {
     await writeJsonAtomic(path.join(STATE_DIR, `${userId}.json`), state);
   });
+}
+
+export async function saveStatSnapshot(userId, day, snapshot) {
+  await ensureDirs();
+  return withLock(`snap:${userId}`, async () => {
+    const file = path.join(SNAPSHOT_DIR, `${userId}.json`);
+    const rows = await readJson(file, []);
+    const row = { day, followers: snapshot.followers ?? null, views: snapshot.views ?? null, platforms: snapshot.platforms || {} };
+    const idx = rows.findIndex(r => r.day === day);
+    if (idx === -1) rows.push(row); else rows[idx] = row;
+    await writeJsonAtomic(file, rows);
+  });
+}
+
+export async function getStatHistory(userId, limit = 90) {
+  await ensureDirs();
+  const rows = await readJson(path.join(SNAPSHOT_DIR, `${userId}.json`), []);
+  return rows.sort((a, b) => a.day.localeCompare(b.day)).slice(-limit);
 }

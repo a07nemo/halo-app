@@ -51,6 +51,15 @@ async function migrate() {
         state JSONB NOT NULL,
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
+      CREATE TABLE IF NOT EXISTS stat_snapshots (
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        day DATE NOT NULL,
+        followers BIGINT,
+        views BIGINT,
+        data JSONB NOT NULL DEFAULT '{}'::jsonb,
+        captured_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (user_id, day)
+      );
     `);
     migrated = true;
   } finally {
@@ -187,4 +196,31 @@ export async function setState(userId, state) {
      ON CONFLICT (user_id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
     [userId, JSON.stringify(state)],
   );
+}
+
+export async function saveStatSnapshot(userId, day, snapshot) {
+  await q(
+    `INSERT INTO stat_snapshots (user_id, day, followers, views, data, captured_at)
+     VALUES ($1, $2, $3, $4, $5, NOW())
+     ON CONFLICT (user_id, day) DO UPDATE
+       SET followers = EXCLUDED.followers, views = EXCLUDED.views,
+           data = EXCLUDED.data, captured_at = NOW()`,
+    [userId, day, snapshot.followers ?? null, snapshot.views ?? null, JSON.stringify(snapshot.platforms || {})],
+  );
+}
+
+export async function getStatHistory(userId, limit = 90) {
+  const r = await q(
+    `SELECT day, followers, views, data FROM stat_snapshots
+     WHERE user_id = $1 ORDER BY day DESC LIMIT $2`,
+    [userId, limit],
+  );
+  return r.rows
+    .map(row => ({
+      day: row.day instanceof Date ? row.day.toISOString().slice(0, 10) : String(row.day).slice(0, 10),
+      followers: row.followers == null ? null : Number(row.followers),
+      views: row.views == null ? null : Number(row.views),
+      platforms: row.data || {},
+    }))
+    .reverse(); // chronological for charting
 }

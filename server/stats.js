@@ -11,7 +11,7 @@
 // Every fetcher is defensive: it never throws out of getStats(). On missing
 // scope / approval it returns status "pending"; on a real failure, "error".
 
-import { updateUser } from "./store.js";
+import { updateUser, saveStatSnapshot, getStatHistory } from "./store.js";
 import { decryptSecret, encryptConnection } from "./crypto.js";
 
 const LABELS = { youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok" };
@@ -164,9 +164,41 @@ async function tiktokStats(user) {
   }
 }
 
-export async function getStats(user) {
+// Platform APIs are slow and rate-limited, so cache per user for a few minutes
+// instead of re-fetching on every dashboard mount. Per-process (same caveat as
+// the rate limiter on serverless); fine for blunting redundant calls.
+const STATS_TTL_MS = 10 * 60 * 1000;
+const statsCache = new Map(); // userId -> { data, at }
+
+export async function getStats(user, { force = false } = {}) {
   if (!user) return { platforms: {}, connected: [], pending: [], totals: { followers: 0, views: 0 }, fetchedAt: new Date().toISOString() };
 
+  const cached = statsCache.get(user.id);
+  if (!force && cached && Date.now() - cached.at < STATS_TTL_MS) return cached.data;
+
+  const data = await computeStats(user);
+  statsCache.set(user.id, { data, at: Date.now() });
+
+  // Persist a daily snapshot (one row/day) so charts can show real trends.
+  // Only when something actually connected, to avoid empty rows.
+  if (data.connected.length) {
+    const day = data.fetchedAt.slice(0, 10);
+    const platforms = Object.fromEntries(
+      Object.entries(data.platforms).map(([k, p]) => [k, { followers: p.followers ?? null, views: p.views ?? null, status: p.status }]),
+    );
+    saveStatSnapshot(user.id, day, { followers: data.totals.followers, views: data.totals.views, platforms })
+      .catch(e => console.warn("[stats] snapshot failed:", e.message));
+  }
+
+  return data;
+}
+
+export async function getStatsHistory(user, limit = 90) {
+  if (!user) return [];
+  return getStatHistory(user.id, limit).catch(() => []);
+}
+
+async function computeStats(user) {
   const [youtube, instagram, tiktok] = await Promise.all([
     youtubeStats(user).catch(e => ({ status: "error", label: LABELS.youtube, reason: e.message })),
     instagramStats(user).catch(e => ({ status: "error", label: LABELS.instagram, reason: e.message })),

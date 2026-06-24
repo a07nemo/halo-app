@@ -10,7 +10,7 @@ import { authMiddleware, requireAuth, signup, signin, signout, me, patchProfile 
 import { getState, setState } from "./store.js";
 import { chat } from "./chat.js";
 import { startOAuth, callbackOAuth, disconnectProvider, listConnectionStatus } from "./oauth.js";
-import { getStats } from "./stats.js";
+import { getStats, getStatsHistory } from "./stats.js";
 import { getRates } from "./fx.js";
 import { rateLimit, clientIp } from "./ratelimit.js";
 
@@ -65,10 +65,21 @@ app.post("/api/chat", chatLimiter, chat);
 
 app.get("/api/stats", requireAuth, async (req, res) => {
   try {
-    res.json({ stats: await getStats(req.user) });
+    // ?refresh=1 bypasses the per-user cache (e.g. a manual "refresh" button).
+    res.json({ stats: await getStats(req.user, { force: req.query.refresh === "1" }) });
   } catch (e) {
     console.error("[stats]", e);
     res.status(502).json({ error: "couldn't fetch platform stats" });
+  }
+});
+
+app.get("/api/stats/history", requireAuth, async (req, res) => {
+  try {
+    const limit = Math.min(365, Math.max(1, Number(req.query.limit) || 90));
+    res.json({ history: await getStatsHistory(req.user, limit) });
+  } catch (e) {
+    console.error("[stats/history]", e);
+    res.status(502).json({ error: "couldn't fetch stats history" });
   }
 });
 
