@@ -40,12 +40,21 @@ async function migrate() {
         goal TEXT,
         voice_sample TEXT DEFAULT '',
         currency TEXT DEFAULT 'USD',
+        email_verified BOOLEAN DEFAULT FALSE,
         connections JSONB DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
-      -- Backfill for databases created before the currency column existed.
+      -- Backfill for databases created before these columns existed.
       ALTER TABLE users ADD COLUMN IF NOT EXISTS currency TEXT DEFAULT 'USD';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT FALSE;
       CREATE INDEX IF NOT EXISTS users_email_lower_idx ON users (LOWER(email));
+      CREATE TABLE IF NOT EXISTS auth_tokens (
+        token_hash TEXT PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        type TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
       CREATE TABLE IF NOT EXISTS states (
         user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         state JSONB NOT NULL,
@@ -89,6 +98,7 @@ export function rowToUser(r) {
     goal: r.goal,
     voiceSample: r.voice_sample || "",
     currency: r.currency || "USD",
+    emailVerified: r.email_verified === true,
     connections: r.connections || {},
     created_at: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
   };
@@ -107,6 +117,7 @@ export const COLUMN_MAP = {
   goal: "goal",
   voiceSample: "voice_sample",
   currency: "currency",
+  emailVerified: "email_verified",
   connections: "connections",
 };
 
@@ -207,6 +218,25 @@ export async function saveStatSnapshot(userId, day, snapshot) {
            data = EXCLUDED.data, captured_at = NOW()`,
     [userId, day, snapshot.followers ?? null, snapshot.views ?? null, JSON.stringify(snapshot.platforms || {})],
   );
+}
+
+export async function createAuthToken({ tokenHash, userId, type, expiresAt }) {
+  await q(
+    `INSERT INTO auth_tokens (token_hash, user_id, type, expires_at)
+     VALUES ($1, $2, $3, to_timestamp($4 / 1000.0))
+     ON CONFLICT (token_hash) DO NOTHING`,
+    [tokenHash, userId, type, expiresAt],
+  );
+}
+
+export async function consumeAuthToken(tokenHash, type) {
+  // Single-use: delete on read, and only if unexpired.
+  const r = await q(
+    `DELETE FROM auth_tokens WHERE token_hash = $1 AND type = $2 AND expires_at > NOW()
+     RETURNING user_id`,
+    [tokenHash, type],
+  );
+  return r.rows[0] ? { userId: r.rows[0].user_id } : null;
 }
 
 export async function getStatHistory(userId, limit = 90) {

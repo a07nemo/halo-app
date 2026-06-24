@@ -6,7 +6,8 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { authMiddleware, requireAuth, signup, signin, signout, me, patchProfile } from "./auth.js";
+import { authMiddleware, requireAuth, signup, signin, signout, me, patchProfile,
+  requestPasswordReset, resetForm, resetPassword, requestEmailVerify, verifyEmail } from "./auth.js";
 import { getState, setState } from "./store.js";
 import { chat } from "./chat.js";
 import { startOAuth, callbackOAuth, disconnectProvider, listConnectionStatus } from "./oauth.js";
@@ -42,6 +43,13 @@ app.post("/api/auth/signin", authLimiter, signin);
 app.post("/api/auth/signout", signout);
 app.get("/api/auth/me", me);
 app.patch("/api/auth/me", requireAuth, patchProfile);
+
+// Password reset + email verification.
+app.post("/api/auth/request-password-reset", authLimiter, requestPasswordReset);
+app.get("/api/auth/reset", resetForm);
+app.post("/api/auth/reset-password", authLimiter, resetPassword);
+app.post("/api/auth/verify-email/request", requireAuth, authLimiter, requestEmailVerify);
+app.get("/api/auth/verify-email", verifyEmail);
 
 app.get("/api/state", requireAuth, async (req, res) => {
   const state = await getState(req.user.id);

@@ -28,5 +28,7 @@ export const getState = async (userId) => (await impl()).getState(userId);
 export const setState = async (userId, state) => (await impl()).setState(userId, state);
 export const saveStatSnapshot = async (userId, day, snapshot) => (await impl()).saveStatSnapshot(userId, day, snapshot);
 export const getStatHistory = async (userId, limit) => (await impl()).getStatHistory(userId, limit);
+export const createAuthToken = async (rec) => (await impl()).createAuthToken(rec);
+export const consumeAuthToken = async (tokenHash, type) => (await impl()).consumeAuthToken(tokenHash, type);
 
 export const STORE_BACKEND = useDb ? "postgres" : "file";
