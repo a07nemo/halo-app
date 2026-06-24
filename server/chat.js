@@ -53,6 +53,11 @@ export async function chat(req, res) {
     });
   }
   const { messages, scope } = req.body || {};
+  // The dashboard assistant is a signed-in feature; the marketing widget on the
+  // landing page is intentionally public (but rate-limited at the route).
+  if (scope === "dashboard" && !req.user) {
+    return res.status(401).json({ error: "not authenticated" });
+  }
   if (!Array.isArray(messages) || messages.length === 0) {
     return res.status(400).json({ error: "messages is required" });
   }
