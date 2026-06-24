@@ -13,6 +13,7 @@ import { startOAuth, callbackOAuth, disconnectProvider, listConnectionStatus } f
 import { getStats, getStatsHistory } from "./stats.js";
 import { getRates } from "./fx.js";
 import { rateLimit, clientIp } from "./ratelimit.js";
+import { securityHeaders } from "./security.js";
 
 // Authenticated callers are limited per-user; anonymous callers per-IP.
 const userOrIp = (req) => (req.user ? `user:${req.user.id}` : clientIp(req));
@@ -23,6 +24,7 @@ const ROOT = path.join(__dirname, "..");
 const app = express();
 // Trust Vercel's proxy so req.protocol/req.secure reflect the user's connection.
 app.set("trust proxy", true);
+app.use(securityHeaders);
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.use(authMiddleware);
