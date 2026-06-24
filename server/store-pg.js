@@ -64,7 +64,7 @@ async function q(text, params) {
 }
 
 // Map between DB rows (snake_case) and our app shape (camelCase).
-function rowToUser(r) {
+export function rowToUser(r) {
   if (!r) return null;
   return {
     id: r.id,
@@ -85,7 +85,7 @@ function rowToUser(r) {
   };
 }
 
-const COLUMN_MAP = {
+export const COLUMN_MAP = {
   email: "email",
   password_hash: "password_hash",
   name: "name",
