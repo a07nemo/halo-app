@@ -56,9 +56,33 @@ function bumpStreak(streak) {
 }
 const MILESTONES = [1000, 10000, 50000, 100000, 500000, 1000000];
 
-function seedStore(user) {
+// A brand-new creator starts with an empty, honest workspace — Halo invents no
+// deals, income, or fans on their behalf. The rich demo dataset below is used
+// only for the anonymous preview (no signed-in user).
+function emptyStore(user) {
   return {
-    user: user || { name: "Mira Solis", handle: "mira", vibe: "sassy", goal: "100k", platforms: ["ig","yt","tt"], theme: "sunrise" },
+    user,
+    drafts: [],
+    ideas: [],
+    deals: [],
+    fans: [],
+    income: { mtd: 0, prev: 0, sources: [] },
+    // Keep the week skeleton so the calendar renders; no invented events.
+    cal: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(day => ({ day, items: [] })),
+    todos: [
+      { id: "t1", t: "Connect a platform so Halo can pull your real stats", done: false, tag: "setup" },
+      { id: "t2", t: "Capture your first content idea", done: false, tag: "idea" },
+      { id: "t3", t: "Set your north-star goal", done: false, tag: "goal" },
+    ],
+    chat: [],
+    notifs: 0,
+  };
+}
+
+function seedStore(user) {
+  if (user) return emptyStore(user);
+  return {
+    user: { name: "Mira Solis", handle: "mira", vibe: "sassy", goal: "100k", platforms: ["ig","yt","tt"], theme: "sunrise" },
     drafts: [
       { id: "d1", t: "Reel: studio tour part 2", platform: "IG + TikTok", body: "POV: you've spent 6 months building a home studio in a 600 sqft apartment. here's what I'd do differently — and the thing I got right that I would NEVER change.", hooks: ["the thing I'd never change about my home studio →","6 months in. here's everything I got wrong.","you don't need a $5k mic. you need this →"], status: "ready", thumb: 1 },
       { id: "d2", t: "Newsletter: brand deal honest math", platform: "Substack", body: "Most creators tell you what they earned. Nobody tells you what they almost left on the table. Here's the actual negotiation with Notion — line by line.", hooks: ["the brand deal that almost cost me $1.3k","what nobody tells you about negotiating with Notion","the email that doubled my rate"], status: "draft", thumb: 2 },
@@ -272,7 +296,7 @@ function TabHome({ ctx }) {
 
   // Goal: prefer the real live follower count for follower goals.
   const followerGoal = (store.user?.goal ?? "100k") === "100k";
-  const goalCurrent = store.goalCurrent ?? (live && followerGoal ? live.totals.followers : 68420);
+  const goalCurrent = store.goalCurrent ?? (live && followerGoal ? live.totals.followers : 0);
   const goalTarget = store.goalTarget ?? 100000;
   const goalPct = goalTarget > 0 ? goalCurrent / goalTarget : 0;
 
@@ -307,8 +331,12 @@ function TabHome({ ctx }) {
 
   // Streak + follower milestones.
   const streak = store.streak?.count || 0;
-  const followersNow = live ? live.totals.followers : (store.goalCurrent ?? 68420);
+  const followersNow = live ? live.totals.followers : (store.goalCurrent ?? 0);
   const nextMilestone = MILESTONES.find(m => followersNow < m);
+
+  // Pick the deal most worth surfacing (in-negotiation first, else most recent).
+  const openDeal = (store.deals||[]).find(d=>d.status==="negotiating") || (store.deals||[])[0] || null;
+  const hasData = !!(live || (store.deals||[]).length || (store.drafts||[]).length);
 
   return (
     <div className="today">
@@ -324,11 +352,15 @@ function TabHome({ ctx }) {
           </div>
           <h1 className="th-title">Good morning,<br/><span className="ser">{firstName}</span>.</h1>
           <p className="th-sub">
-            Overnight: <b>+612 followers</b>, <b>3 new comments</b>, and <b>Notion replied</b> to your counter. {openTodos} to-dos queued — let's move.
+            {hasData
+              ? <>{live ? <><b>{fmtNum(live.totals.followers)} followers</b> across your platforms. </> : null}{openTodos} to-do{openTodos===1?"":"s"} queued — let's move.</>
+              : <>Welcome in. Connect a platform and capture your first idea — I'll take it from there.</>}
           </p>
           <div className="th-cta">
             <button className="xbtn xbtn-light" onClick={()=>setModal({type:"daybrief"})}>Show me the day →</button>
-            <button className="xbtn xbtn-ghost" onClick={()=>setModal({type:"deal", payload: store.deals.find(d=>d.brand==="Notion")})}>Open Notion thread</button>
+            {openDeal
+              ? <button className="xbtn xbtn-ghost" onClick={()=>setModal({type:"deal", payload: openDeal})}>Open {openDeal.brand} thread</button>
+              : <button className="xbtn xbtn-ghost" onClick={()=>setTab("deals")}>Pitch a brand</button>}
             <button className="xbtn xbtn-ghost" onClick={()=>setTab("ideas")}>Capture an idea</button>
           </div>
         </div>
