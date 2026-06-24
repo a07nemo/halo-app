@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
+    "build": "node scripts/build.mjs",
     "test": "node --test"
   },
   "dependencies": {
